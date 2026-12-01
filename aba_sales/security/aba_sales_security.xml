@@ -29,13 +29,16 @@
         <field name="groups" eval="[(4, ref('group_discount_approver')), (4, ref('sales_team.group_sale_manager'))]"/>
     </record>
 
-    <!-- ===== Catalog: only the catalog manager can change it =====
+    <!-- ===== Catalog: only the catalog manager can change what is SOLD =====
+         Products that are not sold (expense types, purchase-only products) stay editable by every
+         user who has the standard product rights. Making a product sellable is guarded in
+         models/product_template.py. -->
          Global rules (no group) are ANDed with the standard access rights: reading stays
          open, create / write / delete need the catalog manager group. -->
     <record id="rule_product_template_catalog_only" model="ir.rule">
-        <field name="name">Catalogo ABA: prodotti modificabili solo dal gestore</field>
+        <field name="name">Catalogo ABA: prodotti in vendita modificabili solo dal gestore</field>
         <field name="model_id" ref="product.model_product_template"/>
-        <field name="domain_force">[(1, '=', 1)] if user.has_group('aba_sales.group_catalog_manager') else [(0, '=', 1)]</field>
+        <field name="domain_force">[(1, '=', 1)] if user.has_group('aba_sales.group_catalog_manager') else [('sale_ok', '=', False)]</field>
         <field name="perm_read" eval="False"/>
         <field name="perm_write" eval="True"/>
         <field name="perm_create" eval="True"/>
@@ -43,9 +46,9 @@
     </record>
 
     <record id="rule_product_product_catalog_only" model="ir.rule">
-        <field name="name">Catalogo ABA: varianti modificabili solo dal gestore</field>
+        <field name="name">Catalogo ABA: varianti in vendita modificabili solo dal gestore</field>
         <field name="model_id" ref="product.model_product_product"/>
-        <field name="domain_force">[(1, '=', 1)] if user.has_group('aba_sales.group_catalog_manager') else [(0, '=', 1)]</field>
+        <field name="domain_force">[(1, '=', 1)] if user.has_group('aba_sales.group_catalog_manager') else [('sale_ok', '=', False)]</field>
         <field name="perm_read" eval="False"/>
         <field name="perm_write" eval="True"/>
         <field name="perm_create" eval="True"/>

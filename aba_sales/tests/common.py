@@ -20,6 +20,11 @@ class AbaSalesCommon(TransactionCase):
                 cls.env.ref("aba_sales.group_discount_approver").id,
             ])],
         })
+        # standard product rights (Products/Create) but NOT the catalog manager group, like the expense managers
+        cls.expense_user = Users.create({
+            "name": "Gestore spese Test", "login": "aba_expense_test",
+            "group_ids": [(6, 0, [cls.env.ref("base.group_user").id, cls.env.ref("product.group_product_manager").id])],
+        })
         cls.partner = cls.env["res.partner"].create({"name": "Cliente Test"})
         # product created by the catalog manager (the rule applies to everybody else)
         cls.product = cls.env["product.product"].with_user(cls.andrea).create({

@@ -4,7 +4,7 @@ Implements the Phase 3 sales requirements from ABA (message of 2026-11-26):
 
 | Requirement | How it is done |
 |---|---|
-| Only Andrea Basile creates, edits and validates products | Group **ABA / Gestore catalogo**. Global record rules block create / write / delete on products, variants, categories, attributes and product documents for everybody else. Reading stays open. |
+| Only Andrea Basile creates, edits and validates the products that are SOLD | Group **ABA / Gestore catalogo**. Global record rules block create / write / delete on **products that are sold** (`sale_ok`), their variants, categories, attributes and product documents for everybody else. **Products that are not sold** (expense types such as Carburante, Hotel, Pasti, and purchase-only products) stay editable by anyone with the standard product rights. Only the catalog manager can make a product sellable (guard in `models/product_template.py`). Reading stays open. |
 | Contract attached to each product, replaceable | Standard Odoo: upload the PDF in the product's **Documents** tab (shown in the quotation). Only the catalog manager can upload or replace it. The salesperson edits only price, discount and duration, never the PDF. |
 | 6 or 12 months for the main products | Product attribute *Durata contratto* (6 mesi / 12 mesi), see the import files. |
 | Salesperson discount up to 10% of the list price | Measured against the product list price, so a lower unit price typed by hand counts too. A warning appears when it is entered. |
