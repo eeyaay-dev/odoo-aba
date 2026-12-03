@@ -1,6 +1,6 @@
 {
     "name": "ABA Web Agency – Sales rules",
-    "version": "19.0.1.3.0",
+    "version": "19.0.1.4.0",
     "summary": "Catalog managed only by Andrea, 10% discount cap with approval request and audit trail",
     "description": """
 Sales rules requested by ABA Web Agency (Phase 3):
@@ -15,6 +15,8 @@ Sales rules requested by ABA Web Agency (Phase 3):
   request and decision is logged (chatter + activity) on the request and the order.
 
 The threshold is the system parameter aba_sales.max_discount_pct (default 10).
+
+The quote terms (order note) are not copied onto invoices: they stay on the quote.
 """,
     "author": "EEY AAY",
     "category": "Sales",

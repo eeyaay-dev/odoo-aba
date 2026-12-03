@@ -90,6 +90,18 @@ class SaleOrder(models.Model):
             self.sudo().aba_proforma_number = number
         return self.aba_proforma_number
 
+    def _prepare_invoice(self):
+        """Keep the quote terms on quotes: invoices must not print them.
+
+        ABA's quote templates carry the contract terms in the order note (about 2,600 characters,
+        "Il presente preventivo è regolato dal Contratto..."). Odoo copies that note onto every
+        invoice, including each recurring monthly one. The contract is signed separately, so the
+        invoice narration stays empty. The order keeps its note.
+        """
+        vals = super()._prepare_invoice()
+        vals["narration"] = False
+        return vals
+
     def action_quotation_send(self):
         if self.env.context.get("proforma"):
             for order in self:
