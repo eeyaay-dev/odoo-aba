@@ -1,0 +1,94 @@
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError, UserError
+
+
+class FicConnection(models.TransientModel):
+    """Small screen under Accounting > Configuration > Fatture in Cloud."""
+    _name = "aba.fic.connection"
+    _description = "Fatture in Cloud connection"
+
+    token_set = fields.Boolean("Token set", compute="_compute_status")
+    company_id_value = fields.Char("Company id", compute="_compute_status")
+    allow_send = fields.Boolean("Sending enabled", compute="_compute_status")
+    result = fields.Text("Result", readonly=True)
+
+    @api.depends_context("uid")
+    def _compute_status(self):
+        icp = self.env["aba.fic.api"]._icp()
+        for rec in self:
+            rec.token_set = bool(icp.get_param("aba_fic.access_token"))
+            rec.company_id_value = icp.get_param("aba_fic.company_id") or ""
+            rec.allow_send = icp.get_param("aba_fic.allow_send") == "1"
+
+    def _check_admin(self):
+        if not self.env.user.has_group("base.group_system"):
+            raise AccessError(_("Only administrators can change the Fatture in Cloud connection."))
+
+    def action_fetch_company(self):
+        """Read the company from FIC with the token and store its id."""
+        self._check_admin()
+        api = self.env["aba.fic.api"]
+        companies = api.fetch_companies()
+        if not companies:
+            raise UserError(_("The token works but no company is attached to it."))
+        names = ", ".join(f"{c.get('id')} ({c.get('name')})" for c in companies)
+        if len(companies) == 1:
+            api._icp().set_param("aba_fic.company_id", str(companies[0]["id"]))
+            self.result = _("Company set: %s", names)
+        else:
+            self.result = _("Several companies found, set aba_fic.company_id by hand: %s", names)
+        return self._reopen()
+
+    def action_check_connection(self):
+        """Count the supplier documents visible with the token (read-only)."""
+        self._check_admin()
+        data = self.env["aba.fic.api"].list_received_documents(page=1, per_page=5)
+        total = (data.get("pagination") or {}).get("total")
+        self.result = _("Connection OK. Supplier documents found: %s.", total if total is not None else len(data.get("data", [])))
+        return self._reopen()
+
+    def action_pull_received(self):
+        """Create DRAFT vendor bills from the supplier documents in FIC (max 50, skips known ones)."""
+        self._check_admin()
+        api = self.env["aba.fic.api"]
+        Move = self.env["account.move"]
+        data = api.list_received_documents(page=1, per_page=50).get("data", [])
+        created = skipped = 0
+        for doc in data:
+            doc_id = str(doc.get("id"))
+            if Move.search_count([("fic_document_id", "=", doc_id), ("move_type", "=", "in_invoice")]):
+                skipped += 1
+                continue
+            entity = doc.get("entity") or {}
+            vat = (entity.get("vat_number") or "").replace(" ", "")
+            partner = self.env["res.partner"]
+            if vat:
+                partner = partner.search([("vat", "ilike", vat)], limit=1)
+            if not partner and entity.get("name"):
+                partner = partner.search([("name", "=ilike", entity["name"])], limit=1)
+            if not partner and entity.get("name"):
+                partner = partner.create({"name": entity["name"], "vat": vat or False, "supplier_rank": 1})
+            Move.create({
+                "move_type": "in_invoice",
+                "partner_id": partner.id or False,
+                "invoice_date": doc.get("date") or False,
+                "ref": doc.get("invoice_number") or doc_id,
+                "fic_document_id": doc_id,
+                "invoice_line_ids": [(0, 0, {
+                    "name": doc.get("description") or _("Fatture in Cloud document %s", doc_id),
+                    "quantity": 1,
+                    "price_unit": doc.get("amount_net") or 0.0,
+                })],
+            })
+            created += 1
+        self.result = _("Draft vendor bills created: %(c)s. Already present: %(s)s. Check taxes before posting.", c=created, s=skipped)
+        return self._reopen()
+
+    def _reopen(self):
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": self._name,
+            "res_id": self.id,
+            "view_mode": "form",
+            "target": "new",
+        }

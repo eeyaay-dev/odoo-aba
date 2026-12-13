@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_aba_fic_connection_form" model="ir.ui.view">
+        <field name="name">aba.fic.connection.form</field>
+        <field name="model">aba.fic.connection</field>
+        <field name="arch" type="xml">
+            <form string="Fatture in Cloud">
+                <group>
+                    <field name="token_set"/>
+                    <field name="company_id_value"/>
+                    <field name="allow_send"/>
+                </group>
+                <group>
+                    <field name="result" nolabel="1" colspan="2" placeholder="Results appear here."/>
+                </group>
+                <footer>
+                    <button name="action_fetch_company" type="object" string="Fetch company" class="btn-primary"/>
+                    <button name="action_check_connection" type="object" string="Test connection"/>
+                    <button name="action_pull_received" type="object" string="Pull supplier documents (drafts)"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_aba_fic_connection" model="ir.actions.act_window">
+        <field name="name">Fatture in Cloud</field>
+        <field name="res_model">aba.fic.connection</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="menu_aba_fic_connection" name="Fatture in Cloud"
+              parent="account.menu_finance_configuration"
+              action="action_aba_fic_connection" sequence="99"
+              groups="base.group_system"/>
+</odoo>
