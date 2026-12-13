@@ -17,28 +17,43 @@ class FicApi(models.AbstractModel):
     Token and company id live in ir.config_parameter (set by an administrator
     directly in the database, never in the repository):
       aba_fic.access_token, aba_fic.company_id
+    Safety switches (all off unless set to "1"):
+      aba_fic.allow_send   create documents in FIC
+      aba_fic.sdi_dry_run  defaults to dry run; set to "0" for real SdI sending
     Rate limits (private app, per company): 300 requests / 5 min,
     1,000 / hour, 40,000 / month. Keep calls few.
     """
     _name = "aba.fic.api"
     _description = "Fatture in Cloud API client"
 
+    # --- configuration ------------------------------------------------------
     @api.model
-    def _params(self):
-        icp = self.env["ir.config_parameter"].sudo()
-        token = icp.get_param("aba_fic.access_token")
-        company = icp.get_param("aba_fic.company_id")
-        if not token or not company:
-            raise UserError(_("Fatture in Cloud is not configured (token or company id missing)."))
-        return token, company
+    def _icp(self):
+        return self.env["ir.config_parameter"].sudo()
 
     @api.model
-    def _request(self, method, path, payload=None, params=None):
-        token, company = self._params()
-        url = f"{API_BASE}/c/{company}{path}"
-        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
-        resp = requests.request(method, url, json=payload, params=params,
-                                headers=headers, timeout=TIMEOUT)
+    def _token(self):
+        token = self._icp().get_param("aba_fic.access_token")
+        if not token:
+            raise UserError(_("The Fatture in Cloud token is not set (system parameter aba_fic.access_token)."))
+        return token
+
+    @api.model
+    def _company(self):
+        company = self._icp().get_param("aba_fic.company_id")
+        if not company:
+            raise UserError(_("The Fatture in Cloud company id is not set. Use Accounting > Configuration > Fatture in Cloud > Fetch company."))
+        return company
+
+    # --- low level ----------------------------------------------------------
+    @api.model
+    def _call(self, method, path, payload=None, params=None):
+        headers = {"Authorization": f"Bearer {self._token()}", "Accept": "application/json"}
+        try:
+            resp = requests.request(method, f"{API_BASE}{path}", json=payload, params=params,
+                                    headers=headers, timeout=TIMEOUT)
+        except requests.RequestException as exc:
+            raise UserError(_("Cannot reach Fatture in Cloud: %s", exc)) from exc
         if resp.status_code >= 400:
             # Never log the token; log status and FIC's error body only.
             _logger.warning("FIC %s %s -> %s %s", method, path, resp.status_code, resp.text[:500])
@@ -46,11 +61,23 @@ class FicApi(models.AbstractModel):
                               code=resp.status_code, body=resp.text[:500]))
         return resp.json()
 
+    @api.model
+    def _request(self, method, path, payload=None, params=None):
+        return self._call(method, f"/c/{self._company()}{path}", payload=payload, params=params)
+
+    # --- connection ---------------------------------------------------------
+    @api.model
+    def fetch_companies(self):
+        """GET /user/companies -> list of {id, name, ...}."""
+        data = self._call("GET", "/user/companies")
+        return (data.get("data") or {}).get("companies", [])
+
     # --- read-only calls (safe) -------------------------------------------
     @api.model
     def list_received_documents(self, page=1, per_page=50):
         return self._request("GET", "/received_documents",
-                             params={"type": "expense", "page": page, "per_page": per_page})
+                             params={"type": "expense", "page": page, "per_page": per_page,
+                                     "fieldset": "detailed", "sort": "-date"})
 
     @api.model
     def get_issued_document(self, document_id):
@@ -59,9 +86,8 @@ class FicApi(models.AbstractModel):
     # --- write calls (guarded) --------------------------------------------
     @api.model
     def _check_send_allowed(self):
-        allowed = self.env["ir.config_parameter"].sudo().get_param("aba_fic.allow_send")
-        if allowed != "1":
-            raise UserError(_("Sending to Fatture in Cloud is disabled (aba_fic.allow_send is not 1)."))
+        if self._icp().get_param("aba_fic.allow_send") != "1":
+            raise UserError(_("Sending to Fatture in Cloud is disabled (system parameter aba_fic.allow_send is not 1)."))
 
     @api.model
     def create_issued_document(self, data):

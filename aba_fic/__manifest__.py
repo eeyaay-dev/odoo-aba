@@ -1,6 +1,6 @@
 {
     "name": "ABA Web Agency – Fatture in Cloud link",
-    "version": "19.0.0.1.0",
+    "version": "19.0.0.2.0",
     "summary": "Send customer invoices from Odoo to Fatture in Cloud (SdI) and read supplier e-invoices back",
     "description": """
 Own connector between Odoo and Fatture in Cloud (API v2).
@@ -17,7 +17,10 @@ is set to 1. The access token is entered by an administrator in the database
     "category": "Accounting/Localizations",
     "license": "OEEL-1",
     "depends": ["account", "l10n_it_edi"],
-    "data": [],
+    "data": [
+        "views/account_move_views.xml",
+        "views/fic_connection_views.xml",
+    ],
     "installable": True,
     "application": False,
 }
