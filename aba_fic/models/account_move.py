@@ -1,3 +1,7 @@
+import json
+
+from markupsafe import Markup
+
 from odoo import _, fields, models
 from odoo.exceptions import UserError
 
@@ -59,7 +63,8 @@ class AccountMove(models.Model):
         """Show the payload that would be sent. Sends nothing."""
         for move in self:
             payload = move._fic_prepare_payload()
-            move.message_post(body=_("FIC payload preview (nothing sent): %s", payload))
+            text = json.dumps(payload, ensure_ascii=False, indent=1)
+            move.message_post(body=Markup("%s<pre>%s</pre>") % (_("FIC payload preview (nothing sent):"), text))
         return True
 
     def action_fic_send(self):
