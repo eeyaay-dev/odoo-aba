@@ -15,7 +15,7 @@ No secret is stored in this repository.
 | Odoo → FIC | The customer is looked up in FIC by VAT number, reused if found, created if not (client link). |
 | Odoo → FIC | Optional: the document is sent to SdI through FIC ("FIC: send to SdI", dry run by default). |
 | Odoo → FIC | Optional: payment status is pushed when the Odoo invoice is paid ("FIC: send payment"). |
-| FIC → Odoo | SdI status is read back ("FIC: refresh status"). |
+| FIC → Odoo | SdI status and payment status (paid / partial / not paid) are read back ("FIC: refresh status"). |
 | FIC → Odoo | Supplier documents are pulled as **draft** vendor bills (screen *Accounting > Configuration > Fatture in Cloud*, button "Pull supplier documents"). A person checks taxes and posts them. |
 
 ## Setup (per database)
@@ -38,6 +38,7 @@ No secret is stored in this repository.
 | `aba_fic.sdi_dry_run` | The SdI call is a dry run unless this is `0`. |
 | `aba_fic.payment_account_id` | FIC balance account used when a payment is marked paid. If empty, the first account in FIC is used. |
 | `aba_fic.vat_map` | Optional JSON that overrides the VAT nature mapping, for example `{"N2.1": 44}`. |
+| `aba_fic.account_map` | Optional JSON `{"<Odoo bank journal code>": <FIC account id>}`: the FIC balance account is chosen from the journal that received the payment (then `payment_account_id`, then the first FIC account). |
 
 Reading (preview, tests, supplier pull, status) works without `allow_send`.
 
@@ -58,16 +59,20 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
   | N3.1 | Non imp. art.8 DPR 633/72 (51) |
   | N4 | Esente Art.10 DPR 633/72 (46) |
 
-  N3.2, N3.3 and N5 are matched by keyword too. Anything else falls back to the plain 0% type and the chatter
+  N3.2, N3.3, N5 and the reverse-charge natures N6.1 to N6.8 are matched by keyword too (N6.7 gives "R.C. art. 17/6/a-ter", id 62). OSS (N7) has no FIC equivalent. Anything else falls back to the plain 0% type and the chatter
   shows a warning: set `aba_fic.vat_map` for those. FIC ids differ per company; the module looks them up.
 - **Withholding.** Mirrored from the Odoo tax (RT01/RT02). Set to 0 when the invoice has none, so FIC's
   own company default cannot add one.
 - **Payment schedule.** Taken from the receivable lines (amount and due date), in the document currency.
 - **Payment push.** Button "FIC: send payment" marks the FIC payments as paid with the Odoo payment date and a FIC balance account (see the parameter above). FIC refuses a paid payment without a balance account.
+- **ENASARCO, split payment, stamp duty.** ENASARCO (Odoo withholding type RT04) is sent as FIC's *other withholding tax*.
+  Split payment (Odoo fiscal position "Split Payment" or a "SP" tax) is sent as `use_split_payment` **and** `ei_data.vat_kind = "S"`;
+  FIC ignores the flag without the "S". The Odoo stamp duty amount is sent as `stamp_duty` (informational: it does not change the total).
+- **Buttons hide when done.** "FIC: send payment" disappears once FIC shows the invoice as paid; "FIC: send to SdI" disappears once FIC reports it sent, in process or accepted.
 - **Foreign currency.** The exchange rate of the Odoo invoice is sent; payments use the document currency.
 - **Credit notes.** Created as `credit_note`; FIC numbers them in their own series. The text
   "Nota di credito a storno della fattura ..." is added as the visible subject.
-- **Supplier pull.** Skips documents already pulled (by FIC id). Taxes are guessed from VAT amount / net;
+- **Supplier pull.** Skips documents already pulled (by FIC id). Taxes (VAT and a 20% withholding) are guessed from the amounts;
   nothing is posted automatically.
 - FIC buttons and actions exist only for customer invoices and credit notes.
 
@@ -80,7 +85,7 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 - `views/` — buttons and tab on the invoice, the admin screen and its menu.
 - `security/ir.model.access.csv` — the admin screen is for administrators only.
 
-## Tested on the trial company (staging, 13-14 Dec 2026, version 0.4.3)
+## Tested on the trial company (staging, 13-14 Dec 2026, version 0.5.2)
 
 - Token, company lookup, connection test, VAT type list (needs the *Impostazioni: Lettura* permission).
 - Customer invoice created in FIC with Odoo's own number (FIC accepted 104 after its own 1), the right VAT type id,
@@ -91,18 +96,22 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 - Invoice with 20% withholding: FIC shows 20 withholding and 102 due, as Odoo.
 - Invoice in USD: FIC shows 122 USD with an exchange rate.
 - Payment push: FIC payment became paid on the Odoo date, on a balance account.
+- ENASARCO 8.5%: FIC total 113.50, same as Odoo. Stamp duty: FIC shows 2. Reverse charge N6.7: FIC type 62.
+- Split payment (after declaring VAT kind "S"): 100 to pay on 122 gross, same as Odoo.
+- Payment status read back from FIC: paid and not paid shown correctly on the invoice.
+- FIC balance account chosen from `aba_fic.account_map` for a journal, with fallback.
 - Supplier document pulled as a draft vendor bill (supplier, date, reference, amount, due date); running it twice
   does not duplicate.
 
 ## Not proven yet
 
 - **Real SdI sending** and the SdI status read-back: needs an active FIC license (the trial answers "service not active").
-- Payment status coming back from FIC into Odoo.
-- Choosing the FIC balance account from the Odoo bank journal (today: one parameter or the first account).
-- ENASARCO, pension-fund lines, split payment, stamp duty (bollo).
-- Reverse-charge natures (N6.x) and OSS (N7): not mapped by default.
-- A formal link between a credit note and its original invoice (only a text reference is sent).
-- Supplier documents with real e-invoice data: withholding and non-standard VAT are not mapped.
+- The FIC balance account choice by journal with **two different** FIC accounts (the trial has only one).
+- Withholding on supplier documents pulled from FIC: coded, not tested (needs a real expense with withholding).
+- Pension-fund lines other than ENASARCO, and reverse-charge natures other than N6.7 (mapped by keyword, not tested).
+- OSS (N7): no FIC type, falls back to plain 0% with a warning.
+- A formal link between a credit note and its original invoice: FIC's e-invoice data only has orders, contracts and agreements, so only a text reference is sent.
+- Supplier documents with real e-invoice data (XML): not mapped.
 
 ## Version history
 
@@ -112,6 +121,7 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 | 0.3 | Odoo number sent to FIC, FIC customer link and creation, VAT guess on pulled bills |
 | 0.4 | VAT nature mapping, foreign currency, credit note reference, payment push |
 | 0.4.1-0.4.3 | Payment account, balance accounts path, fix for a crash when passing VAT warnings |
+| 0.5.0-0.5.2 | Stamp duty, split payment (VAT kind S), ENASARCO, N6.x natures, FIC account by journal, FIC payment status, withholding on pulled bills, buttons hide when done |
 
 ## Before go-live on ABA's real account
 
