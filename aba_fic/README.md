@@ -110,7 +110,7 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 - Withholding on supplier documents pulled from FIC: coded, not tested (needs a real expense with withholding).
 - Pension-fund lines other than ENASARCO, and reverse-charge natures other than N6.7 (mapped by keyword, not tested).
 - OSS (N7): no FIC type, falls back to plain 0% with a warning.
-- A formal link between a credit note and its original invoice: FIC's e-invoice data only has orders, contracts and agreements, so only a text reference is sent.
+- A formal link between a credit note and its original invoice: not built. In the FIC e-invoice fields we use, we found references for orders, contracts and agreements but none for another invoice; this was not checked against FIC's full API reference. Only a text reference is sent. SdI does not require the link.
 - Supplier documents with real e-invoice data (XML): not mapped.
 
 ## Version history
