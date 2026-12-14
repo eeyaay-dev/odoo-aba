@@ -27,6 +27,7 @@ class AccountMove(models.Model):
         country = partner.country_id
         items = []
         vat_ids = {}
+        warnings = []
         for line in self.invoice_line_ids.filtered(lambda l: l.display_type == "product"):
             vat_tax = line.tax_ids.filtered(lambda tx: not tx.l10n_it_withholding_type and tx.amount >= 0)[:1]
             vat = vat_tax.amount if vat_tax else 0.0
@@ -34,9 +35,11 @@ class AccountMove(models.Model):
             key = (vat, nature)
             if key not in vat_ids:
                 vat_ids[key] = self.env["aba.fic.api"].fic_vat_id(vat, nature)
+                if nature and not vat_ids[key][1]:
+                    warnings.append(_("VAT nature %(n)s could not be matched to a Fatture in Cloud VAT type: the plain %(r)s%% type was used. Set aba_fic.vat_map.", n=nature, r=vat))
             vat_dict = {"value": vat}
-            if vat_ids[key] is not None:
-                vat_dict["id"] = vat_ids[key]
+            if vat_ids[key][0] is not None:
+                vat_dict["id"] = vat_ids[key][0]
             items.append({
                 "name": line.name or (line.product_id.display_name or ""),
                 "qty": line.quantity,
@@ -80,6 +83,7 @@ class AccountMove(models.Model):
                 "due_date": fields.Date.to_string(rec.date_maturity or self.invoice_date_due or self.invoice_date),
                 "status": "not_paid",
             })
+        self._fic_warnings = warnings
         return {
             "type": "invoice" if self.move_type == "out_invoice" else "credit_note",
             "entity": entity,
@@ -140,6 +144,8 @@ class AccountMove(models.Model):
             if move.sequence_number and str(data.get("number")) != str(move.sequence_number):
                 warning = _(" WARNING: FIC number %(f)s differs from the Odoo number %(o)s.",
                             f=data.get("number"), o=move.sequence_number)
+            for w in getattr(move, "_fic_warnings", []):
+                warning += " " + w
             move.message_post(body=_("Created in Fatture in Cloud: document %(id)s, number %(num)s.",
                                      id=doc_id, num=number) + warning)
         return True
