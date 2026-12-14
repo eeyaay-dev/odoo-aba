@@ -26,13 +26,19 @@ class AccountMove(models.Model):
         partner = self.partner_id.commercial_partner_id
         country = partner.country_id
         items = []
+        vat_ids = {}
         for line in self.invoice_line_ids.filtered(lambda l: l.display_type == "product"):
             vat = line.tax_ids[:1].amount if line.tax_ids else 0.0
+            if vat not in vat_ids:
+                vat_ids[vat] = self.env["aba.fic.api"].fic_vat_id(vat)
+            vat_dict = {"value": vat}
+            if vat_ids[vat] is not None:
+                vat_dict["id"] = vat_ids[vat]
             items.append({
                 "name": line.name or (line.product_id.display_name or ""),
                 "qty": line.quantity,
                 "net_price": line.price_unit * (1 - (line.discount or 0.0) / 100.0),
-                "vat": {"value": vat},
+                "vat": vat_dict,
             })
         entity = {
             "name": partner.name,
