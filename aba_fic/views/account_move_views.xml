@@ -26,6 +26,7 @@
                         <field name="fic_document_id"/>
                         <field name="fic_number"/>
                         <field name="fic_ei_status"/>
+                        <field name="fic_payment_status"/>
                     </group>
                 </page>
             </xpath>

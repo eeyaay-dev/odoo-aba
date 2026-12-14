@@ -96,6 +96,14 @@ class FicApi(models.AbstractModel):
         "N3.3": ["(rsm)"],
         "N4": ["esente art.10 dpr"],
         "N5": ["regime del margine"],
+        "N6.1": ["art. 74/7-8"],
+        "N6.2": ["art. 17/5"],
+        "N6.3": ["settore edile subappalto"],
+        "N6.4": ["17/6/a-bis"],
+        "N6.5": ["telefoni cellulari"],
+        "N6.6": ["prodotti elettronici"],
+        "N6.7": ["17/6/a-ter"],
+        "N6.8": ["gas/energia elettrica"],
     }
 
     @api.model
@@ -144,9 +152,21 @@ class FicApi(models.AbstractModel):
         return [{"id": a.get("id"), "name": a.get("name"), "type": a.get("type")} for a in data]
 
     @api.model
-    def fic_default_payment_account(self):
-        """Account for paid payments: parameter aba_fic.payment_account_id, else the first FIC account."""
-        configured = self._icp().get_param("aba_fic.payment_account_id")
+    def fic_default_payment_account(self, journal_code=None):
+        """FIC balance account for a payment.
+
+        Order: aba_fic.account_map (JSON {"<Odoo journal code>": <FIC account id>}) for the journal that
+        received the money, then aba_fic.payment_account_id, then the first FIC account.
+        """
+        icp = self._icp()
+        if journal_code:
+            try:
+                mapped = json.loads(icp.get_param("aba_fic.account_map") or "{}").get(journal_code)
+            except ValueError:
+                mapped = None
+            if mapped:
+                return int(mapped)
+        configured = icp.get_param("aba_fic.payment_account_id")
         if configured:
             return int(configured)
         accounts = self.fic_payment_accounts()
