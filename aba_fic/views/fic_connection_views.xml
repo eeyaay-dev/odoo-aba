@@ -16,6 +16,7 @@
                 <footer>
                     <button name="action_fetch_company" type="object" string="Fetch company" class="btn-primary"/>
                     <button name="action_check_connection" type="object" string="Test connection"/>
+                    <button name="action_check_vat_types" type="object" string="Check VAT types"/>
                     <button name="action_pull_received" type="object" string="Pull supplier documents (drafts)"/>
                     <button string="Close" class="btn-secondary" special="cancel"/>
                 </footer>

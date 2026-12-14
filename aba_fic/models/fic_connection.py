@@ -47,6 +47,19 @@ class FicConnection(models.TransientModel):
         self.result = _("Connection OK. Supplier documents found: %s.", total if total is not None else len(data.get("data", [])))
         return self._reopen()
 
+    def action_check_vat_types(self):
+        """Show what FIC answers on its VAT type list (used to put the right id on invoice lines)."""
+        self._check_admin()
+        api = self.env["aba.fic.api"]
+        try:
+            data = api._request("GET", "/info/vat_types").get("data") or []
+        except UserError as exc:
+            self.result = _("FIC refused the VAT type list: %s", exc.args[0] if exc.args else exc)
+            return self._reopen()
+        rows = ", ".join(f"id {v.get('id')}: {v.get('value')}% {v.get('description') or ''}".strip() for v in data[:12])
+        self.result = _("VAT types found: %(n)s. %(rows)s", n=len(data), rows=rows)
+        return self._reopen()
+
     def action_pull_received(self):
         """Create DRAFT vendor bills from the supplier documents in FIC (max 50, skips known ones)."""
         self._check_admin()

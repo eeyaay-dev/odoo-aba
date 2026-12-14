@@ -88,7 +88,8 @@ class FicApi(models.AbstractModel):
         """Id of FIC's own VAT type for a rate (GET /info/vat_types), or None if not found."""
         try:
             data = self._request("GET", "/info/vat_types").get("data") or []
-        except UserError:
+        except UserError as exc:
+            _logger.warning("FIC VAT type lookup failed: %s", exc)
             return None
         for vat in data:
             if abs(float(vat.get("value") or 0.0) - float(value)) < 0.001 and not vat.get("is_disabled"):
