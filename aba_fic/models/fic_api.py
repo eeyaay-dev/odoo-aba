@@ -104,6 +104,31 @@ class FicApi(models.AbstractModel):
         return chosen.get("id") if chosen else None
 
     @api.model
+    def fic_vat_types(self):
+        """Compact list of FIC's VAT types (id, value, description, ei_type) for checks and mapping."""
+        data = self._request("GET", "/info/vat_types").get("data") or []
+        return [{"id": v.get("id"), "value": v.get("value"), "description": v.get("description"),
+                 "ei_type": v.get("ei_type"), "e_invoice": v.get("e_invoice"), "disabled": v.get("is_disabled")}
+                for v in data]
+
+    @api.model
+    def fic_payment_accounts(self):
+        """FIC balance accounts (id, name, type) from GET /info/accounts."""
+        data = self._request("GET", "/info/accounts").get("data") or []
+        return [{"id": a.get("id"), "name": a.get("name"), "type": a.get("type")} for a in data]
+
+    @api.model
+    def fic_default_payment_account(self):
+        """Account for paid payments: parameter aba_fic.payment_account_id, else the first FIC account."""
+        configured = self._icp().get_param("aba_fic.payment_account_id")
+        if configured:
+            return int(configured)
+        accounts = self.fic_payment_accounts()
+        if not accounts:
+            raise UserError(_("Fatture in Cloud has no balance account to book payments on."))
+        return accounts[0]["id"]
+
+    @api.model
     def find_client_id(self, vat):
         """Id of the FIC client with this VAT number (tries with and without the country prefix), or None."""
         v = (vat or "").replace(" ", "")

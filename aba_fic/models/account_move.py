@@ -173,9 +173,10 @@ class AccountMove(models.Model):
                 raise UserError(_("%s is not paid in Odoo.", move.name))
             doc = api.get_issued_document(move.fic_document_id).get("data") or {}
             paid_date = move._fic_last_payment_date()
+            account_id = api.fic_default_payment_account()
             payments = [{
                 "id": p.get("id"), "amount": p.get("amount"), "due_date": p.get("due_date"),
-                "status": "paid", "paid_date": paid_date,
+                "status": "paid", "paid_date": paid_date, "payment_account": {"id": account_id},
             } for p in doc.get("payments_list") or []]
             api.update_issued_document(move.fic_document_id, {"payments_list": payments})
             move.message_post(body=_("Payment status sent to Fatture in Cloud (paid on %s).", paid_date))
