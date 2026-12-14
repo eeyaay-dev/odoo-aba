@@ -97,6 +97,7 @@ class FicConnection(models.TransientModel):
                 "move_type": "in_invoice",
                 "partner_id": partner.id or False,
                 "invoice_date": doc.get("date") or False,
+                "invoice_date_due": doc.get("next_due_date") or False,
                 "ref": doc.get("invoice_number") or doc_id,
                 "fic_document_id": doc_id,
                 "invoice_line_ids": [(0, 0, {

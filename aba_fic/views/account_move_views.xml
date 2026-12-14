@@ -13,9 +13,9 @@
                         invisible="move_type not in ('out_invoice', 'out_refund') or state != 'posted' or fic_document_id"
                         groups="account.group_account_invoice"/>
                 <button name="action_fic_send_sdi" type="object" string="FIC: send to SdI"
-                        invisible="not fic_document_id" groups="account.group_account_invoice"/>
+                        invisible="not fic_document_id or move_type not in ('out_invoice', 'out_refund')" groups="account.group_account_invoice"/>
                 <button name="action_fic_refresh_status" type="object" string="FIC: refresh status"
-                        invisible="not fic_document_id" groups="account.group_account_invoice"/>
+                        invisible="not fic_document_id or move_type not in ('out_invoice', 'out_refund')" groups="account.group_account_invoice"/>
             </xpath>
             <xpath expr="//page[@id='other_tab']" position="after">
                 <page string="Fatture in Cloud" name="fic_tab" invisible="move_type == 'entry'">
