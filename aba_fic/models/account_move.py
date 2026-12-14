@@ -53,6 +53,22 @@ class AccountMove(models.Model):
             "ei_code": partner.l10n_it_pa_index or "0000000",
             "certified_email": partner.l10n_it_pec_email or "",
         }
+        # Withholding tax: mirror the Odoo invoice (zero when it has none), so FIC
+        # does not apply its own company default.
+        withholding = 0.0
+        for tax in self.invoice_line_ids.tax_ids:
+            if tax.l10n_it_withholding_type in ("RT01", "RT02") and tax.amount < 0:
+                withholding = abs(tax.amount)
+                break
+        # Payment schedule from the receivable lines (due date and amount); FIC
+        # refuses documents whose payments do not add up to the amount due.
+        payments = []
+        for rec in self.line_ids.filtered(lambda l: l.account_id.account_type == "asset_receivable"):
+            payments.append({
+                "amount": abs(rec.balance),
+                "due_date": fields.Date.to_string(rec.date_maturity or self.invoice_date_due or self.invoice_date),
+                "status": "not_paid",
+            })
         return {
             "type": "invoice" if self.move_type == "out_invoice" else "credit_note",
             "entity": entity,
@@ -60,6 +76,9 @@ class AccountMove(models.Model):
             "currency": {"id": self.currency_id.name},
             "language": {"code": "it", "name": "Italiano"},
             "items_list": items,
+            "withholding_tax": withholding,
+            "other_withholding_tax": 0,
+            "payments_list": payments,
             "e_invoice": True,
             "ei_data": {"payment_method": self.l10n_it_payment_method or "MP05"},
         }
