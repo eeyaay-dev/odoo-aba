@@ -84,17 +84,24 @@ class FicApi(models.AbstractModel):
         return self._request("GET", f"/issued_documents/{int(document_id)}")
 
     @api.model
-    def fic_vat_id(self, value):
-        """Id of FIC's own VAT type for a rate (GET /info/vat_types), or None if not found."""
+    def fic_vat_id(self, value, nature=None):
+        """Id of FIC's own VAT type for a rate and, for 0% rates, the legal nature (N1, N2.1, ...).
+
+        Reads GET /info/vat_types. Returns None if nothing matches or FIC refuses.
+        """
         try:
             data = self._request("GET", "/info/vat_types").get("data") or []
         except UserError as exc:
             _logger.warning("FIC VAT type lookup failed: %s", exc)
             return None
-        for vat in data:
-            if abs(float(vat.get("value") or 0.0) - float(value)) < 0.001 and not vat.get("is_disabled"):
-                return vat.get("id")
-        return None
+        rate = [v for v in data if abs(float(v.get("value") or 0.0) - float(value)) < 0.001 and not v.get("is_disabled")]
+        if nature:
+            for vat in rate:
+                if (vat.get("ei_type") or "").replace(" ", "").upper() == nature.replace(" ", "").upper():
+                    return vat.get("id")
+        plain = [v for v in rate if not (v.get("ei_type") or "").strip()]
+        chosen = (plain or rate or [None])[0]
+        return chosen.get("id") if chosen else None
 
     @api.model
     def find_client_id(self, vat):
@@ -132,6 +139,12 @@ class FicApi(models.AbstractModel):
     def create_issued_document(self, data):
         self._check_send_allowed()
         return self._request("POST", "/issued_documents", payload={"data": data})
+
+    @api.model
+    def update_issued_document(self, document_id, data):
+        """PUT changes on an issued document (guarded)."""
+        self._check_send_allowed()
+        return self._request("PUT", f"/issued_documents/{int(document_id)}", payload={"data": data})
 
     @api.model
     def send_e_invoice(self, document_id, dry_run=True):

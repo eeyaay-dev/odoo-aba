@@ -16,6 +16,9 @@
                         invisible="not fic_document_id or move_type not in ('out_invoice', 'out_refund')" groups="account.group_account_invoice"/>
                 <button name="action_fic_refresh_status" type="object" string="FIC: refresh status"
                         invisible="not fic_document_id or move_type not in ('out_invoice', 'out_refund')" groups="account.group_account_invoice"/>
+                <button name="action_fic_sync_payment" type="object" string="FIC: send payment"
+                        invisible="not fic_document_id or move_type not in ('out_invoice', 'out_refund') or payment_state not in ('paid', 'in_payment')"
+                        groups="account.group_account_invoice"/>
             </xpath>
             <xpath expr="//page[@id='other_tab']" position="after">
                 <page string="Fatture in Cloud" name="fic_tab" invisible="move_type == 'entry'">
