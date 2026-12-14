@@ -1,3 +1,4 @@
+import json
 import logging
 
 import requests
@@ -83,25 +84,50 @@ class FicApi(models.AbstractModel):
     def get_issued_document(self, document_id):
         return self._request("GET", f"/issued_documents/{int(document_id)}")
 
+    # Odoo exemption code -> keywords found in the description of FIC's VAT type.
+    # FIC's list has no machine-readable nature code, so we match on the description.
+    # Override or extend with the system parameter aba_fic.vat_map, a JSON object such as {"N2.1": 44}.
+    NATURE_KEYWORDS = {
+        "N1": ["escluso art.15"],
+        "N2.1": ["fuori campo iva art.7 ter"],
+        "N2.2": ["non soggetta iva"],
+        "N3.1": ["non imp. art.8 dpr", "non imp. art.8"],
+        "N3.2": ["art.41 d.l. 427/93"],
+        "N3.3": ["(rsm)"],
+        "N4": ["esente art.10 dpr"],
+        "N5": ["regime del margine"],
+    }
+
     @api.model
     def fic_vat_id(self, value, nature=None):
-        """Id of FIC's own VAT type for a rate and, for 0% rates, the legal nature (N1, N2.1, ...).
+        """Return (id, matched) for a rate and, for 0% rates, the legal nature (N1, N2.1, ...).
 
-        Reads GET /info/vat_types. Returns None if nothing matches or FIC refuses.
+        matched is False when a nature was asked for but no FIC type could be matched
+        (the plain rate is returned instead and the caller should warn).
         """
         try:
             data = self._request("GET", "/info/vat_types").get("data") or []
         except UserError as exc:
             _logger.warning("FIC VAT type lookup failed: %s", exc)
-            return None
+            return None, False
         rate = [v for v in data if abs(float(v.get("value") or 0.0) - float(value)) < 0.001 and not v.get("is_disabled")]
         if nature:
-            for vat in rate:
-                if (vat.get("ei_type") or "").replace(" ", "").upper() == nature.replace(" ", "").upper():
-                    return vat.get("id")
-        plain = [v for v in rate if not (v.get("ei_type") or "").strip()]
+            try:
+                override = json.loads(self._icp().get_param("aba_fic.vat_map") or "{}")
+            except ValueError:
+                override = {}
+            wanted = override.get(nature)
+            if wanted is not None:
+                for vat in rate:
+                    if vat.get("id") == wanted:
+                        return wanted, True
+            for keyword in self.NATURE_KEYWORDS.get(nature, []):
+                for vat in rate:
+                    if keyword in (vat.get("description") or "").lower():
+                        return vat.get("id"), True
+        plain = [v for v in rate if not (v.get("description") or "").strip()]
         chosen = (plain or rate or [None])[0]
-        return chosen.get("id") if chosen else None
+        return (chosen.get("id") if chosen else None), not nature
 
     @api.model
     def fic_vat_types(self):
@@ -113,8 +139,8 @@ class FicApi(models.AbstractModel):
 
     @api.model
     def fic_payment_accounts(self):
-        """FIC balance accounts (id, name, type) from GET /info/accounts."""
-        data = self._request("GET", "/info/accounts").get("data") or []
+        """FIC balance accounts (id, name, type) from GET /settings/payment_accounts."""
+        data = self._request("GET", "/settings/payment_accounts").get("data") or []
         return [{"id": a.get("id"), "name": a.get("name"), "type": a.get("type")} for a in data]
 
     @api.model
