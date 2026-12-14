@@ -100,14 +100,31 @@ class AccountMove(models.Model):
                 raise UserError(_("%s is already in Fatture in Cloud.", move.name))
             if move.state != "posted":
                 raise UserError(_("Post the invoice before sending it to Fatture in Cloud."))
-            data = api.create_issued_document(move._fic_prepare_payload()).get("data") or {}
+            payload = move._fic_prepare_payload()
+            partner = move.partner_id.commercial_partner_id
+            # Link the invoice to the client card in FIC (create the client if it does not exist yet).
+            client_id = partner.fic_client_id or api.find_client_id(partner.vat)
+            if not client_id:
+                client_id = api.create_client(dict(payload["entity"]))
+            if client_id:
+                partner.sudo().fic_client_id = str(client_id)
+                payload["entity"]["id"] = int(client_id)
+            # One number everywhere: send Odoo's own progressive number to FIC.
+            if move.sequence_number:
+                payload["number"] = move.sequence_number
+                payload["numeration"] = ""
+            data = api.create_issued_document(payload).get("data") or {}
             doc_id = data.get("id")
             if not doc_id:
                 raise UserError(_("Fatture in Cloud answered without a document id: %s", data))
             number = f"{data.get('number', '')}{data.get('numeration') or ''}"
             move.write({"fic_document_id": str(doc_id), "fic_number": number})
+            warning = ""
+            if move.sequence_number and str(data.get("number")) != str(move.sequence_number):
+                warning = _(" WARNING: FIC number %(f)s differs from the Odoo number %(o)s.",
+                            f=data.get("number"), o=move.sequence_number)
             move.message_post(body=_("Created in Fatture in Cloud: document %(id)s, number %(num)s.",
-                                     id=doc_id, num=number))
+                                     id=doc_id, num=number) + warning)
         return True
 
     def action_fic_send_sdi(self):

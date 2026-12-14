@@ -81,6 +81,18 @@ class FicConnection(models.TransientModel):
                 partner = partner.search([("name", "=ilike", entity["name"])], limit=1)
             if not partner and entity.get("name"):
                 partner = partner.create({"name": entity["name"], "vat": vat or False, "supplier_rank": 1})
+            net = float(doc.get("amount_net") or 0.0)
+            vat_amount = float(doc.get("amount_vat") or 0.0)
+            tax_ids = []
+            if net and vat_amount:
+                rate = round(vat_amount / net * 100)
+                tax = self.env["account.tax"].search([
+                    ("type_tax_use", "=", "purchase"), ("amount_type", "=", "percent"),
+                    ("amount", "=", rate), ("name", "not like", "RC"), ("name", "not like", "SP"),
+                    ("name", "not like", "deduct"), ("name", "not like", "non-"),
+                ], limit=1)
+                if tax:
+                    tax_ids = [tax.id]
             Move.create({
                 "move_type": "in_invoice",
                 "partner_id": partner.id or False,
@@ -90,11 +102,12 @@ class FicConnection(models.TransientModel):
                 "invoice_line_ids": [(0, 0, {
                     "name": doc.get("description") or _("Fatture in Cloud document %s", doc_id),
                     "quantity": 1,
-                    "price_unit": doc.get("amount_net") or 0.0,
+                    "price_unit": net,
+                    "tax_ids": [(6, 0, tax_ids)],
                 })],
             })
             created += 1
-        self.result = _("Draft vendor bills created: %(c)s. Already present: %(s)s. Check taxes before posting.", c=created, s=skipped)
+        self.result = _("Draft vendor bills created: %(c)s. Already present: %(s)s. Taxes are guessed from the VAT amount: check them before posting.", c=created, s=skipped)
         return self._reopen()
 
     def _reopen(self):
