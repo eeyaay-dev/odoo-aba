@@ -114,7 +114,8 @@ class AccountMove(models.Model):
             "stamp_duty": self.l10n_it_stamp_duty or 0.0,
             "payments_list": payments,
             "e_invoice": True,
-            "ei_data": {"payment_method": self.l10n_it_payment_method or "MP05"},
+            "ei_data": dict({"payment_method": self.l10n_it_payment_method or "MP05"},
+                            **({"vat_kind": "S"} if split else {})),
         }
 
     # --- buttons ------------------------------------------------------------
