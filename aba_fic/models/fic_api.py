@@ -83,6 +83,18 @@ class FicApi(models.AbstractModel):
     def get_issued_document(self, document_id):
         return self._request("GET", f"/issued_documents/{int(document_id)}")
 
+    @api.model
+    def fic_vat_id(self, value):
+        """Id of FIC's own VAT type for a rate (GET /info/vat_types), or None if not found."""
+        try:
+            data = self._request("GET", "/info/vat_types").get("data") or []
+        except UserError:
+            return None
+        for vat in data:
+            if abs(float(vat.get("value") or 0.0) - float(value)) < 0.001 and not vat.get("is_disabled"):
+                return vat.get("id")
+        return None
+
     # --- write calls (guarded) --------------------------------------------
     @api.model
     def _check_send_allowed(self):
