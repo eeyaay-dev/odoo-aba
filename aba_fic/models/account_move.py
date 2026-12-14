@@ -83,8 +83,8 @@ class AccountMove(models.Model):
                 "due_date": fields.Date.to_string(rec.date_maturity or self.invoice_date_due or self.invoice_date),
                 "status": "not_paid",
             })
-        self._fic_warnings = warnings
         return {
+            "__warnings": warnings,
             "type": "invoice" if self.move_type == "out_invoice" else "credit_note",
             "entity": entity,
             "date": fields.Date.to_string(self.invoice_date or fields.Date.context_today(self)),
@@ -109,8 +109,10 @@ class AccountMove(models.Model):
         """Show the payload that would be sent. Sends nothing."""
         for move in self:
             payload = move._fic_prepare_payload()
+            warnings = payload.pop("__warnings", [])
             text = json.dumps(payload, ensure_ascii=False, indent=1)
-            move.message_post(body=Markup("%s<pre>%s</pre>") % (_("FIC payload preview (nothing sent):"), text))
+            move.message_post(body=Markup("%s<pre>%s</pre>%s") % (
+                _("FIC payload preview (nothing sent):"), text, " ".join(warnings)))
         return True
 
     def action_fic_send(self):
@@ -122,6 +124,7 @@ class AccountMove(models.Model):
             if move.state != "posted":
                 raise UserError(_("Post the invoice before sending it to Fatture in Cloud."))
             payload = move._fic_prepare_payload()
+            warnings_list = payload.pop("__warnings", [])
             partner = move.partner_id.commercial_partner_id
             # Link the invoice to the client card in FIC (create the client if it does not exist yet).
             client_id = partner.fic_client_id or api.find_client_id(partner.vat)
@@ -144,7 +147,7 @@ class AccountMove(models.Model):
             if move.sequence_number and str(data.get("number")) != str(move.sequence_number):
                 warning = _(" WARNING: FIC number %(f)s differs from the Odoo number %(o)s.",
                             f=data.get("number"), o=move.sequence_number)
-            for w in getattr(move, "_fic_warnings", []):
+            for w in warnings_list:
                 warning += " " + w
             move.message_post(body=_("Created in Fatture in Cloud: document %(id)s, number %(num)s.",
                                      id=doc_id, num=number) + warning)
