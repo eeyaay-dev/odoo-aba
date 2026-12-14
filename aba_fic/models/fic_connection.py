@@ -93,6 +93,14 @@ class FicConnection(models.TransientModel):
                 ], limit=1)
                 if tax:
                     tax_ids = [tax.id]
+                withholding = float(doc.get("amount_withholding_tax") or 0.0)
+                if withholding:
+                    pct = round(withholding / net * 100)
+                    rit = self.env["account.tax"].search([
+                        ("type_tax_use", "=", "purchase"), ("amount", "=", -pct),
+                        ("l10n_it_withholding_type", "in", ("RT01", "RT02"))], limit=1)
+                    if rit:
+                        tax_ids.append(rit.id)
             Move.create({
                 "move_type": "in_invoice",
                 "partner_id": partner.id or False,

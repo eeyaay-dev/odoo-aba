@@ -12,8 +12,16 @@ class AccountMove(models.Model):
     fic_document_id = fields.Char("FIC document id", copy=False, readonly=True, index=True)
     fic_number = fields.Char("FIC number", copy=False, readonly=True)
     fic_ei_status = fields.Char("FIC e-invoice status", copy=False, readonly=True)
+    fic_payment_status = fields.Char("FIC payment status", copy=False, readonly=True)
 
     # --- payload ------------------------------------------------------------
+    @staticmethod
+    def _fic_vat_rate(tax):
+        """VAT percentage of a tax; for a group (split payment) the positive child."""
+        if tax.amount_type == "group":
+            return max(tax.children_tax_ids.mapped("amount") or [0.0])
+        return tax.amount
+
     def _fic_prepare_payload(self):
         """Build the FIC 'data' body for this invoice.
 
@@ -30,7 +38,7 @@ class AccountMove(models.Model):
         warnings = []
         for line in self.invoice_line_ids.filtered(lambda l: l.display_type == "product"):
             vat_tax = line.tax_ids.filtered(lambda tx: not tx.l10n_it_withholding_type and tx.amount >= 0)[:1]
-            vat = vat_tax.amount if vat_tax else 0.0
+            vat = self._fic_vat_rate(vat_tax) if vat_tax else 0.0
             nature = vat_tax.l10n_it_exempt_reason or None
             key = (vat, nature)
             if key not in vat_ids:
@@ -74,6 +82,14 @@ class AccountMove(models.Model):
             orig = self.reversed_entry_id
             reference = _("Nota di credito a storno della fattura %(n)s del %(d)s",
                           n=orig.fic_number or orig.name, d=orig.invoice_date or "")
+        # ENASARCO (other withholding), split payment and stamp duty.
+        enasarco = 0.0
+        for tax in self.invoice_line_ids.tax_ids:
+            if tax.l10n_it_withholding_type == "RT04" and tax.amount < 0:
+                enasarco = abs(tax.amount)
+                break
+        split = bool(self.fiscal_position_id and "split" in (self.fiscal_position_id.name or "").lower()) or any(
+            " SP" in (tx.name or "") for tx in self.invoice_line_ids.tax_ids)
         # Payment schedule from the receivable lines (due date and amount); FIC
         # refuses documents whose payments do not add up to the amount due.
         payments = []
@@ -93,7 +109,9 @@ class AccountMove(models.Model):
             "items_list": items,
             "visible_subject": reference,
             "withholding_tax": withholding,
-            "other_withholding_tax": 0,
+            "other_withholding_tax": enasarco,
+            "use_split_payment": split,
+            "stamp_duty": self.l10n_it_stamp_duty or 0.0,
             "payments_list": payments,
             "e_invoice": True,
             "ei_data": {"payment_method": self.l10n_it_payment_method or "MP05"},
@@ -173,6 +191,17 @@ class AccountMove(models.Model):
         dates = [d for d in partials.mapped("max_date") if d]
         return fields.Date.to_string(max(dates) if dates else fields.Date.context_today(self))
 
+    def _fic_payment_journal_code(self):
+        """Code of the bank or cash journal that received the payment of this invoice."""
+        self.ensure_one()
+        rec_lines = self.line_ids.filtered(lambda l: l.account_id.account_type == "asset_receivable")
+        partials = rec_lines.matched_debit_ids | rec_lines.matched_credit_ids
+        for partial in partials:
+            for line in (partial.debit_move_id | partial.credit_move_id):
+                if line.move_id != self and line.journal_id.type in ("bank", "cash"):
+                    return line.journal_id.code
+        return None
+
     def action_fic_sync_payment(self):
         """Mark the FIC document as paid when the Odoo invoice is paid (guarded)."""
         self._fic_check_customer_document()
@@ -182,7 +211,7 @@ class AccountMove(models.Model):
                 raise UserError(_("%s is not paid in Odoo.", move.name))
             doc = api.get_issued_document(move.fic_document_id).get("data") or {}
             paid_date = move._fic_last_payment_date()
-            account_id = api.fic_default_payment_account()
+            account_id = api.fic_default_payment_account(move._fic_payment_journal_code())
             payments = [{
                 "id": p.get("id"), "amount": p.get("amount"), "due_date": p.get("due_date"),
                 "status": "paid", "paid_date": paid_date, "payment_account": {"id": account_id},
@@ -198,4 +227,7 @@ class AccountMove(models.Model):
         for move in self.filtered("fic_document_id"):
             data = api.get_issued_document(move.fic_document_id).get("data") or {}
             move.fic_ei_status = data.get("ei_status") or ""
+            statuses = {p.get("status") for p in data.get("payments_list") or []}
+            move.fic_payment_status = ("paid" if statuses == {"paid"} else
+                                       "not_paid" if statuses <= {"not_paid"} else "partial")
         return True
