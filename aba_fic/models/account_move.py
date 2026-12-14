@@ -28,12 +28,15 @@ class AccountMove(models.Model):
         items = []
         vat_ids = {}
         for line in self.invoice_line_ids.filtered(lambda l: l.display_type == "product"):
-            vat = line.tax_ids[:1].amount if line.tax_ids else 0.0
-            if vat not in vat_ids:
-                vat_ids[vat] = self.env["aba.fic.api"].fic_vat_id(vat)
+            vat_tax = line.tax_ids.filtered(lambda tx: not tx.l10n_it_withholding_type and tx.amount >= 0)[:1]
+            vat = vat_tax.amount if vat_tax else 0.0
+            nature = vat_tax.l10n_it_exempt_reason or None
+            key = (vat, nature)
+            if key not in vat_ids:
+                vat_ids[key] = self.env["aba.fic.api"].fic_vat_id(vat, nature)
             vat_dict = {"value": vat}
-            if vat_ids[vat] is not None:
-                vat_dict["id"] = vat_ids[vat]
+            if vat_ids[key] is not None:
+                vat_dict["id"] = vat_ids[key]
             items.append({
                 "name": line.name or (line.product_id.display_name or ""),
                 "qty": line.quantity,
@@ -60,12 +63,20 @@ class AccountMove(models.Model):
             if tax.l10n_it_withholding_type in ("RT01", "RT02") and tax.amount < 0:
                 withholding = abs(tax.amount)
                 break
+        currency = {"id": self.currency_id.name}
+        if self.currency_id != self.company_id.currency_id:
+            currency["exchange_rate"] = "%.5f" % (self.invoice_currency_rate or 1.0)
+        reference = ""
+        if self.move_type == "out_refund" and self.reversed_entry_id:
+            orig = self.reversed_entry_id
+            reference = _("Nota di credito a storno della fattura %(n)s del %(d)s",
+                          n=orig.fic_number or orig.name, d=orig.invoice_date or "")
         # Payment schedule from the receivable lines (due date and amount); FIC
         # refuses documents whose payments do not add up to the amount due.
         payments = []
         for rec in self.line_ids.filtered(lambda l: l.account_id.account_type == "asset_receivable"):
             payments.append({
-                "amount": abs(rec.balance),
+                "amount": abs(rec.amount_currency),
                 "due_date": fields.Date.to_string(rec.date_maturity or self.invoice_date_due or self.invoice_date),
                 "status": "not_paid",
             })
@@ -73,9 +84,10 @@ class AccountMove(models.Model):
             "type": "invoice" if self.move_type == "out_invoice" else "credit_note",
             "entity": entity,
             "date": fields.Date.to_string(self.invoice_date or fields.Date.context_today(self)),
-            "currency": {"id": self.currency_id.name},
+            "currency": currency,
             "language": {"code": "it", "name": "Italiano"},
             "items_list": items,
+            "visible_subject": reference,
             "withholding_tax": withholding,
             "other_withholding_tax": 0,
             "payments_list": payments,
@@ -143,6 +155,30 @@ class AccountMove(models.Model):
             api.send_e_invoice(move.fic_document_id, dry_run=dry)
             move.message_post(body=_("Sent to SdI through Fatture in Cloud (%s).",
                                      _("dry run, nothing really sent") if dry else _("real sending")))
+        return True
+
+    def _fic_last_payment_date(self):
+        self.ensure_one()
+        rec_lines = self.line_ids.filtered(lambda l: l.account_id.account_type == "asset_receivable")
+        partials = rec_lines.matched_debit_ids | rec_lines.matched_credit_ids
+        dates = [d for d in partials.mapped("max_date") if d]
+        return fields.Date.to_string(max(dates) if dates else fields.Date.context_today(self))
+
+    def action_fic_sync_payment(self):
+        """Mark the FIC document as paid when the Odoo invoice is paid (guarded)."""
+        self._fic_check_customer_document()
+        api = self.env["aba.fic.api"]
+        for move in self.filtered("fic_document_id"):
+            if move.payment_state not in ("paid", "in_payment"):
+                raise UserError(_("%s is not paid in Odoo.", move.name))
+            doc = api.get_issued_document(move.fic_document_id).get("data") or {}
+            paid_date = move._fic_last_payment_date()
+            payments = [{
+                "id": p.get("id"), "amount": p.get("amount"), "due_date": p.get("due_date"),
+                "status": "paid", "paid_date": paid_date,
+            } for p in doc.get("payments_list") or []]
+            api.update_issued_document(move.fic_document_id, {"payments_list": payments})
+            move.message_post(body=_("Payment status sent to Fatture in Cloud (paid on %s).", paid_date))
         return True
 
     def action_fic_refresh_status(self):
