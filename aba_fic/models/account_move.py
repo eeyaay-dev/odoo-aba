@@ -218,6 +218,7 @@ class AccountMove(models.Model):
                 "status": "paid", "paid_date": paid_date, "payment_account": {"id": account_id},
             } for p in doc.get("payments_list") or []]
             api.update_issued_document(move.fic_document_id, {"payments_list": payments})
+            move.fic_payment_status = "paid"
             move.message_post(body=_("Payment status sent to Fatture in Cloud (paid on %s).", paid_date))
         return True
 
