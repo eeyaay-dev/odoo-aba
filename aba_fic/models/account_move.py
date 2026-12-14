@@ -84,6 +84,11 @@ class AccountMove(models.Model):
         }
 
     # --- buttons ------------------------------------------------------------
+    def _fic_check_customer_document(self):
+        for move in self:
+            if move.move_type not in ("out_invoice", "out_refund"):
+                raise UserError(_("%s is not a customer invoice or credit note.", move.display_name))
+
     def action_fic_preview(self):
         """Show the payload that would be sent. Sends nothing."""
         for move in self:
@@ -129,6 +134,7 @@ class AccountMove(models.Model):
 
     def action_fic_send_sdi(self):
         """Ask FIC to send the e-invoice to SdI (dry run unless aba_fic.sdi_dry_run is 0)."""
+        self._fic_check_customer_document()
         api = self.env["aba.fic.api"]
         dry = api._icp().get_param("aba_fic.sdi_dry_run") != "0"
         for move in self:
@@ -141,6 +147,7 @@ class AccountMove(models.Model):
 
     def action_fic_refresh_status(self):
         """Read the SdI status back from FIC."""
+        self._fic_check_customer_document()
         api = self.env["aba.fic.api"]
         for move in self.filtered("fic_document_id"):
             data = api.get_issued_document(move.fic_document_id).get("data") or {}
