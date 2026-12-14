@@ -96,6 +96,32 @@ class FicApi(models.AbstractModel):
                 return vat.get("id")
         return None
 
+    @api.model
+    def find_client_id(self, vat):
+        """Id of the FIC client with this VAT number (tries with and without the country prefix), or None."""
+        v = (vat or "").replace(" ", "")
+        if not v:
+            return None
+        candidates = [v]
+        candidates.append(v[2:] if v[:2].isalpha() else "IT" + v)
+        for candidate in candidates:
+            try:
+                data = self._request("GET", "/entities/clients",
+                                     params={"q": f"vat_number = '{candidate}'", "fields": "id,name,vat_number"}).get("data") or []
+            except UserError as exc:
+                _logger.warning("FIC client lookup failed: %s", exc)
+                return None
+            if data:
+                return data[0].get("id")
+        return None
+
+    @api.model
+    def create_client(self, entity):
+        """Create a client in FIC (guarded) and return its id."""
+        self._check_send_allowed()
+        data = self._request("POST", "/entities/clients", payload={"data": entity}).get("data") or {}
+        return data.get("id")
+
     # --- write calls (guarded) --------------------------------------------
     @api.model
     def _check_send_allowed(self):

@@ -1,6 +1,6 @@
 {
     "name": "ABA Web Agency – Fatture in Cloud link",
-    "version": "19.0.0.2.5",
+    "version": "19.0.0.3.0",
     "summary": "Send customer invoices from Odoo to Fatture in Cloud (SdI) and read supplier e-invoices back",
     "description": """
 Own connector between Odoo and Fatture in Cloud (API v2).
