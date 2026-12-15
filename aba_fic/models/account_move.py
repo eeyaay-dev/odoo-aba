@@ -91,8 +91,10 @@ class AccountMove(models.Model):
                 break
         # Pension fund contributions charged on top (INPS rivalsa TC22, other funds as "cassa").
         rivalsa = cassa = 0.0
+        cassa_type = ""
         for tax in self.invoice_line_ids.tax_ids:
             if tax.l10n_it_pension_fund_type and tax.amount > 0 and tax.l10n_it_pension_fund_type != "TC07":
+                cassa_type = tax.l10n_it_pension_fund_type
                 if tax.l10n_it_pension_fund_type == "TC22":
                     rivalsa = tax.amount
                 else:
@@ -108,6 +110,12 @@ class AccountMove(models.Model):
                 "due_date": fields.Date.to_string(rec.date_maturity or self.invoice_date_due or self.invoice_date),
                 "status": "not_paid",
             })
+        ei_raw = {}
+        if self.move_type == "out_refund" and self.reversed_entry_id:
+            orig = self.reversed_entry_id
+            ei_raw = {"FatturaElettronicaBody": {"DatiGenerali": {"DatiFattureCollegate": {
+                "IdDocumento": str(orig.fic_number or orig.sequence_number or orig.name),
+                "Data": fields.Date.to_string(orig.invoice_date) if orig.invoice_date else ""}}}}
         return {
             "__warnings": warnings,
             "type": "invoice" if self.move_type == "out_invoice" else "credit_note",
@@ -121,10 +129,12 @@ class AccountMove(models.Model):
             "other_withholding_tax": enasarco,
             "rivalsa": rivalsa,
             "cassa": cassa,
+            **({"ei_cassa_type": cassa_type} if cassa and cassa_type else {}),
             "use_split_payment": split,
             "stamp_duty": self.l10n_it_stamp_duty or 0.0,
             "payments_list": payments,
             "e_invoice": True,
+            **({"ei_raw": ei_raw} if ei_raw else {}),
             "ei_data": dict({"payment_method": self.l10n_it_payment_method or "MP05"},
                             **({"vat_kind": "S"} if split else {})),
         }
