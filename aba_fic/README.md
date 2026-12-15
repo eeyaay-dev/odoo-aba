@@ -109,7 +109,7 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 - Withholding on supplier documents pulled from FIC: coded, not tested (needs a real expense with withholding).
 - Pension-fund types other than INPS (TC22) and the generic "cassa" path were tested with one example (TC01); reverse-charge natures other than N6.7 are mapped by keyword, not tested.
 - OSS (N7): no FIC type, falls back to plain 0% with a warning.
-- A formal link between a credit note and its original invoice: not built. In the FIC e-invoice fields we use, we found references for orders, contracts and agreements but none for another invoice; this was not checked against FIC's full API reference. Only a text reference is sent. SdI does not require the link.
+- Credit note link: sent as `ei_raw` (DatiFattureCollegate with the original number and date). FIC accepts and stores it; whether it appears in the final XML could not be checked, because the XML needs e-invoicing active (paid plan). The visible subject line also names the original invoice.
 - Supplier documents with real e-invoice data (XML): not mapped.
 
 ## Version history
@@ -120,6 +120,7 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 | 0.3 | Odoo number sent to FIC, FIC customer link and creation, VAT guess on pulled bills |
 | 0.4 | VAT nature mapping, foreign currency, credit note reference, payment push |
 | 0.4.1-0.4.3 | Payment account, balance accounts path, fix for a crash when passing VAT warnings |
+| 0.5.5 | Pension fund type sent as ei_cassa_type (tested TC01); credit note link sent as ei_raw (accepted by FIC, XML not checked) |
 | 0.5.4 | FIC balance account chosen from the payment's own journal when the payment is still in process (before bank reconciliation); two-account mapping tested |
 | 0.5.3 | Pension-fund lines (INPS TC22 as FIC rivalsa, other funds as cassa) were read as the VAT rate; fixed and tested (totals equal) |
 | 0.5.0-0.5.2 | Stamp duty, split payment (VAT kind S), ENASARCO, N6.x natures, FIC account by journal, FIC payment status, withholding on pulled bills, buttons hide when done |
