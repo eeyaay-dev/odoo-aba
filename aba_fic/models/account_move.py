@@ -37,7 +37,8 @@ class AccountMove(models.Model):
         vat_ids = {}
         warnings = []
         for line in self.invoice_line_ids.filtered(lambda l: l.display_type == "product"):
-            vat_tax = line.tax_ids.filtered(lambda tx: not tx.l10n_it_withholding_type and tx.amount >= 0)[:1]
+            vat_tax = line.tax_ids.filtered(
+                lambda tx: not tx.l10n_it_withholding_type and not tx.l10n_it_pension_fund_type and tx.amount >= 0)[:1]
             vat = self._fic_vat_rate(vat_tax) if vat_tax else 0.0
             nature = vat_tax.l10n_it_exempt_reason or None
             key = (vat, nature)
@@ -88,6 +89,14 @@ class AccountMove(models.Model):
             if tax.l10n_it_withholding_type == "RT04" and tax.amount < 0:
                 enasarco = abs(tax.amount)
                 break
+        # Pension fund contributions charged on top (INPS rivalsa TC22, other funds as "cassa").
+        rivalsa = cassa = 0.0
+        for tax in self.invoice_line_ids.tax_ids:
+            if tax.l10n_it_pension_fund_type and tax.amount > 0 and tax.l10n_it_pension_fund_type != "TC07":
+                if tax.l10n_it_pension_fund_type == "TC22":
+                    rivalsa = tax.amount
+                else:
+                    cassa = tax.amount
         split = bool(self.fiscal_position_id and "split" in (self.fiscal_position_id.name or "").lower()) or any(
             " SP" in (tx.name or "") for tx in self.invoice_line_ids.tax_ids)
         # Payment schedule from the receivable lines (due date and amount); FIC
@@ -110,6 +119,8 @@ class AccountMove(models.Model):
             "visible_subject": reference,
             "withholding_tax": withholding,
             "other_withholding_tax": enasarco,
+            "rivalsa": rivalsa,
+            "cassa": cassa,
             "use_split_payment": split,
             "stamp_duty": self.l10n_it_stamp_duty or 0.0,
             "payments_list": payments,
