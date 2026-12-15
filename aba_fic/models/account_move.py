@@ -206,6 +206,11 @@ class AccountMove(models.Model):
     def _fic_payment_journal_code(self):
         """Code of the bank or cash journal that received the payment of this invoice."""
         self.ensure_one()
+        # A registered payment that is still "in process" has no link to the bank line yet:
+        # its own journal says where the money went.
+        for payment in self.matched_payment_ids:
+            if payment.journal_id.type in ("bank", "cash"):
+                return payment.journal_id.code
         rec_lines = self.line_ids.filtered(lambda l: l.account_id.account_type == "asset_receivable")
         partials = rec_lines.matched_debit_ids | rec_lines.matched_credit_ids
         for partial in partials:
