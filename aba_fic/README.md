@@ -38,6 +38,7 @@ No secret is stored in this repository.
 | `aba_fic.sdi_dry_run` | The SdI call is a dry run unless this is `0`. |
 | `aba_fic.payment_account_id` | FIC balance account used when a payment is marked paid. If empty, the first account in FIC is used. |
 | `aba_fic.vat_map` | Optional JSON that overrides the VAT nature mapping, for example `{"N2.1": 44}`. |
+| `aba_fic.numeration` | Optional own FIC numbering series for Odoo invoices, for example `/O`: Odoo invoice 117 becomes "117/O" in FIC. Recommended on ABA's account, so invoices typed by hand in FIC never share a number with Odoo invoices. Empty = FIC's default series. |
 | `aba_fic.account_map` | Optional JSON `{"<Odoo bank journal code>": <FIC account id>}`: the FIC balance account is chosen from the journal that received the payment (then `payment_account_id`, then the first FIC account). |
 
 Reading (preview, tests, supplier pull, status) works without `allow_send`.
@@ -47,6 +48,7 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 - **Numbering.** Odoo is the source: the Odoo sequence number is sent as the FIC number (series empty).
   FIC accepted number 104 after its own number 1 on the trial. Both systems must start a year at 1 together.
   If FIC returns a different number, the invoice chatter shows a warning.
+  FIC refuses a number that already exists in the same series (error 409; tested): Odoo then shows a clear message and the invoice stays unsent. With `aba_fic.numeration` set (for example `/O`) the same number can exist in the default series and in the Odoo series (tested: 117 and 117/O).
 - **VAT types.** FIC has its own VAT type ids (22% = id 0). The module reads the list and matches the rate.
   For 0% rates, FIC's list has no machine-readable nature code, so the Odoo exemption code is matched to the
   description of the FIC type:
@@ -120,6 +122,7 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 | 0.3 | Odoo number sent to FIC, FIC customer link and creation, VAT guess on pulled bills |
 | 0.4 | VAT nature mapping, foreign currency, credit note reference, payment push |
 | 0.4.1-0.4.3 | Payment account, balance accounts path, fix for a crash when passing VAT warnings |
+| 0.5.6 | Optional own numbering series (aba_fic.numeration) and a clear message when FIC already has the number (tested on the trial) |
 | 0.5.5 | Pension fund type sent as ei_cassa_type (tested TC01); credit note link sent as ei_raw (accepted by FIC, XML not checked) |
 | 0.5.4 | FIC balance account chosen from the payment's own journal when the payment is still in process (before bank reconciliation); two-account mapping tested |
 | 0.5.3 | Pension-fund lines (INPS TC22 as FIC rivalsa, other funds as cassa) were read as the VAT rate; fixed and tested (totals equal) |
@@ -130,6 +133,6 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 1. Francesco confirms the route (FIC stays the SdI channel).
 2. New token for ABA's company with the minimum permissions above; revoke the trial token and delete the trial company.
 3. One supervised first invoice: create in FIC, dry-run SdI, then a real send, with Ruggeri or Francesco aware.
-4. Odoo and FIC both start the year at number 1; nobody issues 2027 invoices by hand in FIC.
+4. Set `aba_fic.numeration` (for example `/O`) so Odoo invoices have their own series in FIC; Ruggeri and Francesco agree on it. Invoices made by hand in FIC stay possible, but they must also be entered in Odoo (a weekly check of FIC invoices not coming from Odoo is planned).
 5. Decide who checks pulled supplier bills and how often.
 6. Keep `aba_fic.allow_send` off until the above is done.
