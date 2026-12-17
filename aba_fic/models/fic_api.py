@@ -18,6 +18,7 @@ class FicApi(models.AbstractModel):
     Token and company id live in ir.config_parameter (set by an administrator
     directly in the database, never in the repository):
       aba_fic.access_token, aba_fic.company_id
+    Optional: aba_fic.numeration = own FIC numbering series for Odoo invoices (e.g. "/O").
     Safety switches (all off unless set to "1"):
       aba_fic.allow_send   create documents in FIC
       aba_fic.sdi_dry_run  defaults to dry run; set to "0" for real SdI sending
