@@ -174,10 +174,21 @@ class AccountMove(models.Model):
                 partner.sudo().fic_client_id = str(client_id)
                 payload["entity"]["id"] = int(client_id)
             # One number everywhere: send Odoo's own progressive number to FIC.
+            # Optional own series (system parameter aba_fic.numeration, e.g. "/O"): Odoo invoices
+            # get their own FIC numbering, so invoices typed by hand in FIC never share a number.
+            numeration = (self.env["ir.config_parameter"].sudo().get_param("aba_fic.numeration") or "").strip()
             if move.sequence_number:
                 payload["number"] = move.sequence_number
-                payload["numeration"] = ""
-            data = api.create_issued_document(payload).get("data") or {}
+                payload["numeration"] = numeration
+            try:
+                data = api.create_issued_document(payload).get("data") or {}
+            except UserError as err:
+                if "stesso numero" in str(err):
+                    raise UserError(_(
+                        "Fatture in Cloud already has a document with number %(n)s%(s)s. Someone created it by hand in FIC. "
+                        "Set the system parameter aba_fic.numeration (for example /O) so Odoo invoices use their own series.",
+                        n=move.sequence_number, s=numeration)) from err
+                raise
             doc_id = data.get("id")
             if not doc_id:
                 raise UserError(_("Fatture in Cloud answered without a document id: %s", data))
