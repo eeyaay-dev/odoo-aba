@@ -177,6 +177,8 @@ class AccountMove(models.Model):
             # Optional own series (system parameter aba_fic.numeration, e.g. "/O"): Odoo invoices
             # get their own FIC numbering, so invoices typed by hand in FIC never share a number.
             numeration = (self.env["ir.config_parameter"].sudo().get_param("aba_fic.numeration") or "").strip()
+            # "{year}" in the parameter becomes the invoice year, e.g. "/O/{year}" gives 12/O/2027.
+            numeration = numeration.replace("{year}", str((move.invoice_date or fields.Date.context_today(move)).year))
             if move.sequence_number:
                 payload["number"] = move.sequence_number
                 payload["numeration"] = numeration
