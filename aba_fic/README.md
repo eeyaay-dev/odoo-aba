@@ -38,7 +38,7 @@ No secret is stored in this repository.
 | `aba_fic.sdi_dry_run` | The SdI call is a dry run unless this is `0`. |
 | `aba_fic.payment_account_id` | FIC balance account used when a payment is marked paid. If empty, the first account in FIC is used. |
 | `aba_fic.vat_map` | Optional JSON that overrides the VAT nature mapping, for example `{"N2.1": 44}`. |
-| `aba_fic.numeration` | Optional own FIC numbering series for Odoo invoices, for example `/O`: Odoo invoice 117 becomes "117/O" in FIC. Recommended on ABA's account, so invoices typed by hand in FIC never share a number with Odoo invoices. Empty = FIC's default series. |
+| `aba_fic.numeration` | Optional own FIC numbering series for Odoo invoices, for example `/O/{year}`: `{year}` becomes the invoice year, so Odoo invoice 129 of 2026 is "129/O/2026" in FIC and the first of 2027 is "1/O/2027" (tested; Odoo restarts its sequence each year). Without `{year}`, `/O` gives "117/O". Recommended on ABA's account, so invoices typed by hand in FIC never share a number with Odoo invoices. Empty = FIC's default series. |
 | `aba_fic.account_map` | Optional JSON `{"<Odoo bank journal code>": <FIC account id>}`: the FIC balance account is chosen from the journal that received the payment (then `payment_account_id`, then the first FIC account). |
 
 Reading (preview, tests, supplier pull, status) works without `allow_send`.
@@ -122,6 +122,7 @@ Reading (preview, tests, supplier pull, status) works without `allow_send`.
 | 0.3 | Odoo number sent to FIC, FIC customer link and creation, VAT guess on pulled bills |
 | 0.4 | VAT nature mapping, foreign currency, credit note reference, payment push |
 | 0.4.1-0.4.3 | Payment account, balance accounts path, fix for a crash when passing VAT warnings |
+| 0.5.7 | `{year}` placeholder in the own numbering series, as Ruggeri asked (tested on the trial: 129/O/2026 and 1/O/2027) |
 | 0.5.6 | Optional own numbering series (aba_fic.numeration) and a clear message when FIC already has the number (tested on the trial) |
 | 0.5.5 | Pension fund type sent as ei_cassa_type (tested TC01); credit note link sent as ei_raw (accepted by FIC, XML not checked) |
 | 0.5.4 | FIC balance account chosen from the payment's own journal when the payment is still in process (before bank reconciliation); two-account mapping tested |
